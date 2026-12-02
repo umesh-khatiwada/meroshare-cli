@@ -1,0 +1,18 @@
+version: "2"
+linters:
+  default: standard
+  enable:
+    - errorlint
+    - gosec
+    - misspell
+    - revive
+  settings:
+    gosec:
+      excludes:
+        - G304 # session path comes from config dir, not user input
+  exclusions:
+    presets:
+      - std-error-handling # unchecked fmt.Fprint*/Close
+    rules:
+      - path: _test\.go
+        linters: [gosec, errcheck]
