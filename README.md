@@ -71,14 +71,24 @@ The session token is saved to `$MEROSHARE_CONFIG_DIR/session.json` (default
 | `MEROSHARE_CONFIG_DIR` | Where the session file is stored |
 | `MEROSHARE_API_URL` | Override the API base URL (testing) |
 
-## Agent skill
+## Use it from Claude or Codex
 
-`.claude/skills/meroshare/` is a Claude Code skill that teaches an agent this project: commands,
-MCP tools, the IPO apply workflow and its safety rules. To make it available in every project:
+The skill and the MCP server can be installed directly into Claude Code, Claude Desktop / claude.ai
+and Codex. See **[docs/install.md](docs/install.md)** for every route.
 
-```bash
-ln -s "$PWD/.claude/skills/meroshare" ~/.claude/skills/meroshare
+Quickest, in Claude Code (needs `meroshare-mcp` on your `PATH`):
+
 ```
+/plugin marketplace add umesh-khatiwada/meroshare-cli
+/plugin install meroshare@meroshare-cli
+```
+
+| Path | What |
+|---|---|
+| `plugins/meroshare/` | Claude Code plugin: skill + `.mcp.json` |
+| `plugins/meroshare/skills/meroshare/` | The skill (canonical copy) |
+| `.claude/skills/meroshare`, `.agents/skills/meroshare` | Symlinks so Claude Code / Codex load the skill inside this repo |
+| `.claude-plugin/marketplace.json` | Makes this repo a Claude Code plugin marketplace |
 
 ## MCP server (`meroshare-mcp`)
 

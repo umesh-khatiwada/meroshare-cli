@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "meroshare": {
+      "type": "stdio",
+      "command": "meroshare-mcp",
+      "args": [],
+      "env": {
+        "MEROSHARE_MCP_ALLOW_APPLY": "${MEROSHARE_MCP_ALLOW_APPLY:-0}"
+      }
+    }
+  }
+}

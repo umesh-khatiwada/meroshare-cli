@@ -11,6 +11,10 @@
 | `internal/session/` | Token persistence (`session.json`, 0600, atomic write) |
 | `internal/mcpserver/` | MCP tools; `ipo.go` holds the gated apply tools and the confirmation-token store |
 | `internal/fakeapi/` | In-process fake backend used by tests (fictional data only) |
+| `plugins/meroshare/` | Claude Code plugin: `.claude-plugin/plugin.json`, `.mcp.json`, `skills/meroshare/` (canonical skill) |
+| `.claude-plugin/marketplace.json` | Repo-as-marketplace for `/plugin marketplace add umesh-khatiwada/meroshare-cli` |
+| `.claude/skills/meroshare`, `.agents/skills/meroshare` | Symlinks to the canonical skill (Claude Code / Codex repo scope) |
+| `docs/install.md` | Install guide for Claude Code, Claude Desktop / claude.ai and Codex |
 | `.specify/memory/constitution.md` | Project rules: quality, testing, UX, performance, security |
 | `.github/workflows/ci.yaml`, `release.yaml`, `.goreleaser.yaml` | CI checks; tag `v*` publishes both binaries |
 
@@ -52,6 +56,6 @@ The values above are fictional. Pinned by `TestSubmitSuccessGoldenBody`.
 4. Add the MCP tool in `internal/mcpserver`, with annotations (`ReadOnlyHint` / `DestructiveHint`).
    Secrets are never tool arguments, and money-moving tools are gated behind an env opt-in plus a
    server-issued confirmation.
-5. Update `README.md`, `docs/usage/commands.md` and this skill. Run `gofmt`, `go vet`,
+5. Update `README.md`, `docs/usage/commands.md`, `docs/install.md` (if install changes) and this skill (`plugins/meroshare/skills/meroshare/`); bump `version` in `plugins/meroshare/.claude-plugin/plugin.json`. Run `gofmt`, `go vet`,
    `golangci-lint run` and `go test -race ./...`.
 6. Never commit real credentials, BOIDs, account numbers or tokens; use `fakeapi` values.

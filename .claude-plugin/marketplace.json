@@ -1,0 +1,12 @@
+{
+  "name": "meroshare-cli",
+  "owner": { "name": "Umesh Khatiwada" },
+  "metadata": { "description": "MeroShare CLI, MCP server and agent skill" },
+  "plugins": [
+    {
+      "name": "meroshare",
+      "source": "./plugins/meroshare",
+      "description": "MeroShare skill + MCP server: open IPOs, IPO apply (with confirmation), allotment status, portfolio, banks."
+    }
+  ]
+}

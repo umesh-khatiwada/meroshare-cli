@@ -31,6 +31,10 @@ Repo: `github.com/umesh-khatiwada/meroshare-cli`. Constitution (project rules):
 
 ## Setup
 
+Installing into Claude Code (plugin or manual), Claude Desktop / claude.ai or Codex is covered in
+`docs/install.md` in the repo
+(<https://github.com/umesh-khatiwada/meroshare-cli/blob/main/docs/install.md>).
+
 ```bash
 # Build (Go 1.25+) — or download both binaries from GitHub Releases
 go build -o meroshare-cli . && go build -o meroshare-mcp ./cmd/meroshare-mcp
@@ -79,12 +83,11 @@ Session: `~/.config/meroshare-cli/session.json` (mode 0600). A 401 means the ses
 | `preview_ipo_application {scrip, kitta, company_share_id?, bank?, account_last4?}` | Only when `MEROSHARE_MCP_ALLOW_APPLY=1`. Checks everything, returns a preview and a one-time `confirmation_token` (10 min) |
 | `apply_ipo {confirmation_token}` | Only when the gate is on. Blocks money. If the client supports elicitation, the user must type the scrip in a confirmation form |
 
-Claude Code setup:
-```bash
-claude mcp add meroshare -- /path/to/meroshare-mcp          # read-only use, after `meroshare-cli login`
-claude mcp add meroshare -e MEROSHARE_MCP_ALLOW_APPLY=1 \
-  -e MEROSHARE_CRN=... -e MEROSHARE_TXN_PIN=... -- /path/to/meroshare-mcp   # allow applying
-```
+Install: the `meroshare` Claude Code plugin (`/plugin install meroshare@meroshare-cli`), or
+`claude mcp add --scope user meroshare -- /path/to/meroshare-mcp`, or `codex mcp add meroshare -- /path/to/meroshare-mcp`.
+Apply tools need `MEROSHARE_MCP_ALLOW_APPLY=1` plus `MEROSHARE_CRN` / `MEROSHARE_TXN_PIN` in the
+server's environment. Prefer shell exports or pass-through over literal values in config files,
+which store them in plain text.
 
 ## IPO apply workflow
 
