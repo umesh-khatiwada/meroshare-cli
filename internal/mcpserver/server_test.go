@@ -107,7 +107,7 @@ func TestListTools(t *testing.T) {
 			}
 		}
 	}
-	if got := strings.Join(names, ","); got != "list_dps,login,logout,whoami" {
+	if got := strings.Join(names, ","); got != "ipo_status,list_banks,list_dps,list_open_issues,login,logout,portfolio,whoami" {
 		t.Fatalf("tools = %s", got)
 	}
 }

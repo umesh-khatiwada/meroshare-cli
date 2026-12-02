@@ -136,22 +136,27 @@ func runLogin(cmd *cobra.Command, _ []string) error {
 
 // readPassword prefers $MEROSHARE_PASSWORD, then a hidden prompt on a terminal.
 func readPassword(in io.Reader, prompt io.Writer) (string, error) {
-	if p := os.Getenv(EnvPassword); p != "" {
-		return p, nil
+	return readSecret(in, prompt, EnvPassword, "Password")
+}
+
+// readSecret reads a secret from env, else a hidden prompt when stdin is a terminal.
+func readSecret(in io.Reader, prompt io.Writer, env, label string) (string, error) {
+	if v := os.Getenv(env); v != "" {
+		return v, nil
 	}
 	f, ok := in.(*os.File)
 	if !ok || !term.IsTerminal(int(f.Fd())) {
-		return "", errors.New("no password: set " + EnvPassword + " or run in an interactive terminal")
+		return "", fmt.Errorf("no %s: set %s or run in an interactive terminal", strings.ToLower(label), env)
 	}
-	fmt.Fprint(prompt, "Password: ")
+	fmt.Fprintf(prompt, "%s: ", label)
 	b, err := term.ReadPassword(int(f.Fd()))
 	fmt.Fprintln(prompt)
 	if err != nil {
-		return "", fmt.Errorf("read password: %w", err)
+		return "", fmt.Errorf("read %s: %w", strings.ToLower(label), err)
 	}
-	p := strings.TrimRight(string(b), "\r\n")
-	if p == "" {
-		return "", errors.New("password is required")
+	v := strings.TrimSpace(string(b))
+	if v == "" {
+		return "", fmt.Errorf("%s is required", strings.ToLower(label))
 	}
-	return p, nil
+	return v, nil
 }

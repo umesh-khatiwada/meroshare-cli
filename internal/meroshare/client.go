@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -153,7 +154,19 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any, auth 
 		}
 		body = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, body)
+	baseURL := c.BaseURL
+	if !strings.HasSuffix(baseURL, "/") {
+		baseURL += "/" // ResolveReference drops the last segment otherwise
+	}
+	base, err := url.Parse(baseURL)
+	if err != nil {
+		return nil, fmt.Errorf("invalid base URL: %w", err)
+	}
+	ref, err := url.Parse(path)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, method, base.ResolveReference(ref).String(), body)
 	if err != nil {
 		return nil, err
 	}

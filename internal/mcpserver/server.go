@@ -26,6 +26,10 @@ const (
 	EnvClientID = "MEROSHARE_CLIENT_ID"
 	EnvUsername = "MEROSHARE_USERNAME"
 	EnvPassword = "MEROSHARE_PASSWORD" //nolint:gosec // env var name, not a credential
+	EnvCRN      = "MEROSHARE_CRN"
+	EnvTxnPIN   = "MEROSHARE_TXN_PIN" //nolint:gosec // env var name, not a credential
+	// EnvAllowApply must be "1" for the money-moving tools to be registered.
+	EnvAllowApply = "MEROSHARE_MCP_ALLOW_APPLY"
 )
 
 // New returns an MCP server with the MeroShare tools registered.
@@ -59,6 +63,7 @@ func New(version string) *mcp.Server {
 		Annotations: &mcp.ToolAnnotations{Title: "Log out", IdempotentHint: true},
 	}, logout)
 
+	registerIPOTools(s, os.Getenv(EnvAllowApply) == "1", time.Now)
 	return s
 }
 
