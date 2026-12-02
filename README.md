@@ -42,7 +42,25 @@ MEROSHARE_PASSWORD='...' ./meroshare-cli login --client-id 174 -u 00000000
 
 # Log out (also deletes the local session)
 ./meroshare-cli logout
+
+# Portfolio and linked banks
+./meroshare-cli portfolio
+./meroshare-cli bank list
+
+# IPOs
+./meroshare-cli ipo list                       # issues open to you
+./meroshare-cli ipo status                     # application history
+./meroshare-cli ipo status EXAMPLE             # allotment result for one scrip
+./meroshare-cli ipo apply EXAMPLE --kitta 10 --bank 2301 --json   # dry run, applies nothing
+./meroshare-cli ipo apply EXAMPLE --kitta 10 --bank 2301          # preview + type scrip to confirm
 ```
+
+`ipo apply` blocks money in your bank account. It checks the issue window, unit limits and
+existing applications first, and asks for the CRN and transaction PIN without echo (or reads
+`MEROSHARE_CRN` / `MEROSHARE_TXN_PIN`). `MEROSHARE_CRN` is one value for all banks; set it for the
+bank you're applying with if your CRNs differ. The request is sent **once and never retried**:
+if the result is `unknown`, don't apply again, and check `ipo status` instead. Re-applying after a
+rejection isn't supported; use the MeroShare web app.
 
 The session token is saved to `$MEROSHARE_CONFIG_DIR/session.json` (default
 `~/.config/meroshare-cli/session.json`) with mode `0600`.
@@ -52,6 +70,15 @@ The session token is saved to `$MEROSHARE_CONFIG_DIR/session.json` (default
 | `MEROSHARE_PASSWORD` | Password for `login` |
 | `MEROSHARE_CONFIG_DIR` | Where the session file is stored |
 | `MEROSHARE_API_URL` | Override the API base URL (testing) |
+
+## Agent skill
+
+`.claude/skills/meroshare/` is a Claude Code skill that teaches an agent this project: commands,
+MCP tools, the IPO apply workflow and its safety rules. To make it available in every project:
+
+```bash
+ln -s "$PWD/.claude/skills/meroshare" ~/.claude/skills/meroshare
+```
 
 ## MCP server (`meroshare-mcp`)
 
@@ -64,6 +91,11 @@ official `github.com/modelcontextprotocol/go-sdk`. Tools:
 | `login` | Log in with credentials from the server's environment |
 | `whoami` | Profile of the logged-in user |
 | `logout` | Log out and delete the saved session |
+| `list_open_issues`, `ipo_status`, `list_banks`, `portfolio` | Read-only IPO and account data |
+| `preview_ipo_application`, `apply_ipo` | **Only with `MEROSHARE_MCP_ALLOW_APPLY=1`.** Preview returns a one-time token; apply asks the user to confirm (where the client supports it) and blocks money |
+
+> Setting `MEROSHARE_MCP_ALLOW_APPLY=1` lets an MCP client move money from your bank account.
+> Leave it unset unless you want an AI assistant to apply for IPOs on your confirmation.
 
 The password is **never** a tool argument, so it never passes through the model. Either run
 `meroshare-cli login` once in a terminal (the MCP server shares the same session file), or set
