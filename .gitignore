@@ -1,0 +1,6 @@
+/meroshare-cli
+/meroshare-mcp
+/bin/
+/dist/
+coverage.out
+*.tmp
