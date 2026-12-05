@@ -65,6 +65,8 @@ type Application struct {
 	ShareType       string `json:"shareTypeName"`
 	SubGroup        string `json:"subGroup"`
 	Status          string `json:"statusName"`
+	// Action is the follow-up the web app offers, e.g. "reapply" or "edit".
+	Action string `json:"action,omitempty"`
 }
 
 // ApplicationDetail is the report for one application, including allotment.
@@ -78,6 +80,8 @@ type ApplicationDetail struct {
 	ReceivedKitta   int     `json:"receivedKitta"`
 	Amount          float64 `json:"amount"`
 	AppliedDate     string  `json:"appliedDate"`
+	// Action is the follow-up the web app offers, e.g. "reapply" or "edit".
+	Action string `json:"action,omitempty"`
 }
 
 // Holding is one scrip in the user's portfolio.

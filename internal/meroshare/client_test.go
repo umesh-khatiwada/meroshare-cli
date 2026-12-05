@@ -179,3 +179,40 @@ func TestLogoutServerError(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// Regression: MeroShare answers some writes (changePassword/) with HTTP 202 and
+// an empty body. Any 2xx is success, even when a JSON result was expected.
+func TestDoAcceptsEmpty2xxBody(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusAccepted)
+	})
+	c.Token = "tok"
+	var out struct {
+		Message string `json:"message"`
+	}
+	if _, err := c.do(context.Background(), http.MethodPost, "x/", map[string]string{"a": "b"}, &out, true); err != nil {
+		t.Fatalf("202 with empty body: %v", err)
+	}
+}
+
+func TestDoBytesReturnsRawBody(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "tok" {
+			t.Errorf("missing token")
+		}
+		_, _ = w.Write([]byte("%PDF-1.4 fake"))
+	})
+	c.Token = "tok"
+	b, _, err := c.doBytes(context.Background(), http.MethodGet, "prospectus/1", nil)
+	if err != nil || string(b) != "%PDF-1.4 fake" {
+		t.Fatalf("got %q, %v", b, err)
+	}
+	c2 := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"message":"not found"}`))
+	})
+	c2.Token = "tok"
+	if _, _, err := c2.doBytes(context.Background(), http.MethodGet, "prospectus/1", nil); err == nil {
+		t.Fatal("want error on 404")
+	}
+}

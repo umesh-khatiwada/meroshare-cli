@@ -6,7 +6,7 @@
     {
       "name": "meroshare",
       "source": "./plugins/meroshare",
-      "description": "MeroShare skill + MCP server: open IPOs, IPO apply (with confirmation), allotment status, portfolio, banks."
+      "description": "MeroShare skill + MCP server: IPOs (apply, reapply, edit), results, portfolio, WACC, EDIS, password/PIN change, bank requests."
     }
   ]
 }

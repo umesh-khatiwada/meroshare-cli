@@ -24,20 +24,26 @@ const (
 var ipoCmd = &cobra.Command{
 	Use:     "ipo",
 	Short:   "Open issues, applications and IPO apply",
-	Example: "  meroshare-cli ipo list\n  meroshare-cli ipo status\n  meroshare-cli ipo apply EXAMPLE --kitta 10",
+	Example: "  meroshare-cli ipo list\n  meroshare-cli ipo status\n  meroshare-cli ipo apply EXAMPLE --kitta 10\n  meroshare-cli ipo reapply EXAMPLE --json",
 }
 
 var ipoListCmd = &cobra.Command{
 	Use:     "list",
 	Short:   "List issues currently open to you",
-	Example: "  meroshare-cli ipo list\n  meroshare-cli ipo list --json",
+	Example: "  meroshare-cli ipo list\n  meroshare-cli ipo list --json\n  meroshare-cli ipo list --all   # every current issue, incl. ones you cannot apply for",
 	Args:    cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		c, _, err := authedClient()
 		if err != nil {
 			return err
 		}
-		issues, err := c.OpenIssues(cmd.Context())
+		all, _ := cmd.Flags().GetBool("all")
+		var issues []meroshare.Issue
+		if all {
+			issues, err = c.CurrentIssues(cmd.Context())
+		} else {
+			issues, err = c.OpenIssues(cmd.Context())
+		}
 		if err != nil {
 			return sessionErr(err)
 		}
@@ -76,7 +82,7 @@ var ipoStatusCmd = &cobra.Command{
 		ctx := cmd.Context()
 		apps, err := c.Applications(ctx)
 		if err != nil {
-			return sessionErr(err)
+			return sessionErr(meroshare.HintSessionError(err))
 		}
 		asJSON, _ := cmd.Flags().GetBool("json")
 		if len(args) == 0 {
@@ -95,7 +101,7 @@ var ipoStatusCmd = &cobra.Command{
 			if strings.EqualFold(a.Scrip, args[0]) {
 				d, err := c.ApplicationDetail(ctx, a.ApplicantFormID)
 				if err != nil {
-					return sessionErr(err)
+					return sessionErr(meroshare.HintSessionError(err))
 				}
 				details = append(details, d)
 			}
@@ -106,12 +112,7 @@ var ipoStatusCmd = &cobra.Command{
 		if asJSON {
 			return writeJSON(cmd.OutOrStdout(), details)
 		}
-		tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
-		for _, d := range details {
-			fmt.Fprintf(tw, "Status:\t%s\nStage:\t%s\nRemark:\t%s\nApplied kitta:\t%d\nAllotted kitta:\t%d\nAmount:\tRs %.2f\nApplied on:\t%s\n\n",
-				d.Status, d.Stage, d.Remark, d.AppliedKitta, d.ReceivedKitta, d.Amount, d.AppliedDate)
-		}
-		return tw.Flush()
+		return printDetails(cmd.OutOrStdout(), details)
 	},
 }
 
@@ -135,6 +136,7 @@ unknown, do not apply again; check "meroshare-cli ipo status <scrip>".`,
 
 func init() {
 	ipoListCmd.Flags().Bool("json", false, "output JSON")
+	ipoListCmd.Flags().Bool("all", false, "list all current issues, including ones not applicable to you")
 	ipoStatusCmd.Flags().Bool("json", false, "output JSON")
 	f := ipoApplyCmd.Flags()
 	f.Int("kitta", 0, "number of units to apply for")

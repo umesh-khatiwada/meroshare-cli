@@ -39,6 +39,12 @@ func registerIPOTools(s *mcp.Server, allowApply bool, now func() time.Time) {
 	}, listBanks)
 
 	mcp.AddTool(s, &mcp.Tool{
+		Name:        "ipo_history",
+		Description: "Old (pre-migration) IPO application history. With a scrip, also returns the old application's detail (status, remark, applied and allotted kitta).",
+		Annotations: &mcp.ToolAnnotations{Title: "Old IPO history", ReadOnlyHint: true},
+	}, ipoHistory)
+
+	mcp.AddTool(s, &mcp.Tool{
 		Name:        "portfolio",
 		Description: "Holdings in the user's demat account with last traded price, previous close and totals.",
 		Annotations: &mcp.ToolAnnotations{Title: "Portfolio", ReadOnlyHint: true},
@@ -62,6 +68,8 @@ func registerIPOTools(s *mcp.Server, allowApply bool, now func() time.Time) {
 			"Takes only the confirmation_token from preview_ipo_application; CRN and PIN come from the server environment. Sent once, never retried. If status is \"unknown\", do not apply again; check ipo_status.",
 		Annotations: &mcp.ToolAnnotations{Title: "Apply for IPO", DestructiveHint: boolPtr(true), IdempotentHint: false, OpenWorldHint: &f},
 	}, a.apply)
+
+	registerChangeTools(s, a)
 }
 
 func boolPtr(b bool) *bool { return &b }
@@ -206,25 +214,34 @@ func (a *applier) preview(ctx context.Context, _ *mcp.CallToolRequest, in Previe
 	if err != nil {
 		return nil, PreviewOutput{}, authErr(err)
 	}
+	tok, exp, err := a.store(p)
+	if err != nil {
+		return nil, PreviewOutput{}, err
+	}
+	return nil, PreviewOutput{
+		Preview: p, ConfirmationToken: tok, ExpiresAt: exp,
+		NextStep: fmt.Sprintf("Show this preview to the user. Only if they explicitly confirm applying for %d kitta of %s (Rs %.2f) from %s ••••%s, call apply_ipo with this token.",
+			p.Kitta, p.Scrip, p.Amount, p.BankName, p.AccountLast4),
+	}, nil
+}
+
+// store issues a single-use, expiring confirmation token for a preview.
+func (a *applier) store(p *ipo.Preview) (string, time.Time, error) {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
-		return nil, PreviewOutput{}, err
+		return "", time.Time{}, err
 	}
 	tok := hex.EncodeToString(b)
 	exp := a.now().Add(tokenTTL)
 	a.mu.Lock()
+	defer a.mu.Unlock()
 	for k, v := range a.pending {
 		if a.now().After(v.expires) {
 			delete(a.pending, k)
 		}
 	}
 	a.pending[tok] = pending{preview: p, expires: exp}
-	a.mu.Unlock()
-	return nil, PreviewOutput{
-		Preview: p, ConfirmationToken: tok, ExpiresAt: exp,
-		NextStep: fmt.Sprintf("Show this preview to the user. Only if they explicitly confirm applying for %d kitta of %s (Rs %.2f) from %s ••••%s, call apply_ipo with this token.",
-			p.Kitta, p.Scrip, p.Amount, p.BankName, p.AccountLast4),
-	}, nil
+	return tok, exp, nil
 }
 
 // take removes a token and reports whether it was still pending.
@@ -245,56 +262,10 @@ func (a *applier) take(tok string) bool {
 }
 
 func (a *applier) apply(ctx context.Context, req *mcp.CallToolRequest, in ApplyInput) (*mcp.CallToolResult, *ipo.Outcome, error) {
-	secrets := ipo.Secrets{CRN: os.Getenv(EnvCRN), PIN: os.Getenv(EnvTxnPIN)}
-	if secrets.CRN == "" || secrets.PIN == "" {
-		return nil, nil, fmt.Errorf("server is missing %s and/or %s in its environment", EnvCRN, EnvTxnPIN)
+	p, ask, secrets, err := a.confirm(ctx, req, in.ConfirmationToken, "apply", "preview_ipo_application")
+	if err != nil || ask != nil {
+		return ask, nil, err
 	}
-
-	a.mu.Lock()
-	pend, ok := a.pending[in.ConfirmationToken]
-	a.mu.Unlock()
-	if !ok || in.ConfirmationToken == "" {
-		return nil, nil, errors.New("unknown or already-used confirmation_token; call preview_ipo_application again")
-	}
-	if a.now().After(pend.expires) {
-		a.take(in.ConfirmationToken)
-		return nil, nil, errors.New("confirmation_token expired; call preview_ipo_application again")
-	}
-	p := pend.preview
-
-	switch confirmMode(req) {
-	case confirmInputRequest:
-		// Protocol >= 2026-07-28 (SEP-2322): ask the client to collect the
-		// user's confirmation and call again with the answer. The token stays
-		// pending until that second call.
-		if len(req.Params.InputResponses) == 0 {
-			return &mcp.CallToolResult{InputRequests: mcp.InputRequestMap{"confirm": confirmParams(p)}}, nil, nil
-		}
-		if !a.take(in.ConfirmationToken) {
-			return nil, nil, errors.New("confirmation_token already used; nothing was applied")
-		}
-		res, _ := req.Params.InputResponses["confirm"].(*mcp.ElicitResult)
-		if err := checkConfirmation(res, p); err != nil {
-			return nil, nil, err
-		}
-	case confirmElicit:
-		if !a.take(in.ConfirmationToken) {
-			return nil, nil, errors.New("confirmation_token already used; nothing was applied")
-		}
-		res, err := req.Session.Elicit(ctx, confirmParams(p))
-		if err != nil {
-			return nil, nil, fmt.Errorf("could not get user confirmation; nothing was applied: %w", err)
-		}
-		if err := checkConfirmation(res, p); err != nil {
-			return nil, nil, err
-		}
-	default:
-		// Client cannot ask the user; rely on its tool-approval prompt.
-		if !a.take(in.ConfirmationToken) {
-			return nil, nil, errors.New("confirmation_token already used; nothing was applied")
-		}
-	}
-
 	c, err := authedClient()
 	if err != nil {
 		return nil, nil, err
@@ -304,6 +275,67 @@ func (a *applier) apply(ctx context.Context, req *mcp.CallToolRequest, in ApplyI
 		return nil, nil, authErr(err)
 	}
 	return nil, out, nil
+}
+
+// confirm checks the server's secrets and a pending token of the given kind,
+// then gets the user's confirmation (input request, elicitation, or the
+// client's own tool approval). It consumes the token, except when it returns
+// an input request (ask) for the client to answer first.
+func (a *applier) confirm(ctx context.Context, req *mcp.CallToolRequest, tok, kind, previewTool string) (p *ipo.Preview, ask *mcp.CallToolResult, secrets ipo.Secrets, err error) {
+	secrets = ipo.Secrets{CRN: os.Getenv(EnvCRN), PIN: os.Getenv(EnvTxnPIN)}
+	if secrets.CRN == "" || secrets.PIN == "" {
+		return nil, nil, secrets, fmt.Errorf("server is missing %s and/or %s in its environment", EnvCRN, EnvTxnPIN)
+	}
+
+	a.mu.Lock()
+	pend, ok := a.pending[tok]
+	a.mu.Unlock()
+	if !ok || tok == "" {
+		return nil, nil, secrets, fmt.Errorf("unknown or already-used confirmation_token; call %s again", previewTool)
+	}
+	if pend.preview.Kind() != kind {
+		return nil, nil, secrets, fmt.Errorf("this confirmation_token was issued for %s, not %s; nothing was sent", pend.preview.Kind(), kind)
+	}
+	if a.now().After(pend.expires) {
+		a.take(tok)
+		return nil, nil, secrets, fmt.Errorf("confirmation_token expired; call %s again", previewTool)
+	}
+	p = pend.preview
+	used := errors.New("confirmation_token already used; nothing was applied")
+
+	switch confirmMode(req) {
+	case confirmInputRequest:
+		// Protocol >= 2026-07-28 (SEP-2322): ask the client to collect the
+		// user's confirmation and call again with the answer. The token stays
+		// pending until that second call.
+		if len(req.Params.InputResponses) == 0 {
+			return nil, &mcp.CallToolResult{InputRequests: mcp.InputRequestMap{"confirm": confirmParams(p)}}, secrets, nil
+		}
+		if !a.take(tok) {
+			return nil, nil, secrets, used
+		}
+		res, _ := req.Params.InputResponses["confirm"].(*mcp.ElicitResult)
+		if err := checkConfirmation(res, p); err != nil {
+			return nil, nil, secrets, err
+		}
+	case confirmElicit:
+		if !a.take(tok) {
+			return nil, nil, secrets, used
+		}
+		res, err := req.Session.Elicit(ctx, confirmParams(p))
+		if err != nil {
+			return nil, nil, secrets, fmt.Errorf("could not get user confirmation; nothing was applied: %w", err)
+		}
+		if err := checkConfirmation(res, p); err != nil {
+			return nil, nil, secrets, err
+		}
+	default:
+		// Client cannot ask the user; rely on its tool-approval prompt.
+		if !a.take(tok) {
+			return nil, nil, secrets, used
+		}
+	}
+	return p, nil, secrets, nil
 }
 
 const (
@@ -331,9 +363,16 @@ func confirmMode(req *mcp.CallToolRequest) int {
 }
 
 func confirmParams(p *ipo.Preview) *mcp.ElicitParams {
+	verb := "Apply for"
+	switch p.Kind() {
+	case "reapply":
+		verb = "Re-apply (after rejection) for"
+	case "edit":
+		verb = fmt.Sprintf("Edit your application (was %d kitta) to", p.PreviousKitta)
+	}
 	return &mcp.ElicitParams{
-		Message: fmt.Sprintf("Apply for %d kitta of %s (%s) for Rs %.2f from %s ••••%s? This blocks money in your account. Type %s to confirm.",
-			p.Kitta, p.Scrip, p.CompanyName, p.Amount, p.BankName, p.AccountLast4, p.Scrip),
+		Message: fmt.Sprintf("%s %d kitta of %s (%s) for Rs %.2f from %s ••••%s? This blocks money in your account. Type %s to confirm.",
+			verb, p.Kitta, p.Scrip, p.CompanyName, p.Amount, p.BankName, p.AccountLast4, p.Scrip),
 		RequestedSchema: map[string]any{
 			"type": "object",
 			"properties": map[string]any{

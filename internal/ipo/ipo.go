@@ -47,8 +47,25 @@ type Preview struct {
 	Branch         string  `json:"branch"`
 	CloseDate      string  `json:"closeDate"`
 
+	// Set only for a reapply or edit preview (see PrepareReapply / PrepareEdit).
+	Action          string `json:"action,omitempty"` // "reapply" or "edit"
+	ApplicantFormID int    `json:"applicantFormId,omitempty"`
+	PreviousKitta   int    `json:"previousKitta,omitempty"`
+	PreviousStatus  string `json:"previousStatus,omitempty"`
+	PreviousRemark  string `json:"previousRemark,omitempty"`
+
 	req     meroshare.ApplyRequest
 	closeAt time.Time
+	kind    string // "" (apply), kindReapply or kindEdit; not settable by callers
+	formID  int    // id of the existing form, sent with an edit
+}
+
+// Kind reports what Submit function a preview is for: "apply", "reapply" or "edit".
+func (p *Preview) Kind() string {
+	if p == nil || p.kind == "" {
+		return "apply"
+	}
+	return p.kind
 }
 
 // Secrets are the values the bank needs to block the amount. They never come
@@ -86,7 +103,7 @@ func Prepare(ctx context.Context, c *meroshare.Client, o Options) (*Preview, err
 		return nil, err
 	}
 	if issue.Action != "" {
-		return nil, fmt.Errorf("%s: you have already applied, or an application is in progress (action %q); to re-apply after a rejection, use the MeroShare web app", issue.Scrip, issue.Action)
+		return nil, fmt.Errorf("%s: you have already applied, or an application is in progress (action %q); see `meroshare-cli ipo reapply` / `ipo edit`", issue.Scrip, issue.Action)
 	}
 
 	detail, err := c.IssueDetail(ctx, issue.CompanyShareID)
@@ -175,6 +192,9 @@ func Prepare(ctx context.Context, c *meroshare.Client, o Options) (*Preview, err
 func Submit(ctx context.Context, c *meroshare.Client, p *Preview, s Secrets) (*Outcome, error) {
 	if p == nil || p.req.Demat == "" {
 		return nil, errors.New("invalid preview; run prepare again")
+	}
+	if p.kind != "" {
+		return nil, fmt.Errorf("this is a %s preview, not a new application; nothing was applied", p.kind)
 	}
 	if strings.TrimSpace(s.CRN) == "" || strings.TrimSpace(s.PIN) == "" {
 		return nil, errors.New("CRN and transaction PIN are required")

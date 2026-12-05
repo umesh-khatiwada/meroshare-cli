@@ -107,7 +107,12 @@ func TestListTools(t *testing.T) {
 			}
 		}
 	}
-	if got := strings.Join(names, ","); got != "ipo_status,list_banks,list_dps,list_open_issues,login,logout,portfolio,whoami" {
+	want := "activity_log,bank_requests,dashboard,demat_reversals,edis_check,edis_pending,edis_report," +
+		"holding_periods,ipo_history,ipo_status,list_banks,list_dps,list_open_issues,login,logout," +
+		"my_details,password_policy,payment_history,pledges,portfolio,purchase_history,share_balance," +
+		"transactions,wacc_pending,wacc_report,whoami"
+	// None of the gated tools (apply, reapply, edit, EDIS transfer, password/PIN change) appear by default.
+	if got := strings.Join(names, ","); got != want {
 		t.Fatalf("tools = %s", got)
 	}
 }
