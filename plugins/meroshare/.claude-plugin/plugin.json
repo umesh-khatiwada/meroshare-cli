@@ -1,7 +1,7 @@
 {
   "name": "meroshare",
-  "description": "CDSC MeroShare (Nepal) for Claude: open IPOs, IPO apply with confirmation, allotment status, portfolio, banks. Bundles the meroshare skill and the meroshare-mcp server.",
-  "version": "0.2.0",
+  "description": "CDSC MeroShare (Nepal) for Claude: IPOs (apply, reapply, edit, results), portfolio, WACC, transactions, EDIS, password/PIN change, bank requests, all with confirmation for changes. Bundles the meroshare skill and the meroshare-mcp server.",
+  "version": "0.3.0",
   "author": { "name": "Umesh Khatiwada" },
   "repository": "https://github.com/umesh-khatiwada/meroshare-cli",
   "keywords": ["meroshare", "cdsc", "nepal", "ipo", "nepse", "mcp"]

@@ -64,6 +64,9 @@ func New(version string) *mcp.Server {
 	}, logout)
 
 	registerIPOTools(s, os.Getenv(EnvAllowApply) == "1", time.Now)
+	registerAccountTools(s, os.Getenv(EnvAllowAccountChanges) == "1")
+	registerReportTools(s)
+	registerEDISTools(s, os.Getenv(EnvAllowEDIS) == "1")
 	return s
 }
 

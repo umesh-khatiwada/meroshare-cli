@@ -146,11 +146,37 @@ func (c *Client) Logout(ctx context.Context) error {
 }
 
 func (c *Client) do(ctx context.Context, method, path string, in, out any, auth bool) (http.Header, error) {
+	raw, hdr, err := c.send(ctx, method, path, in, auth)
+	if err != nil {
+		return nil, err
+	}
+	// Some endpoints answer 2xx with an empty body (e.g. HTTP 202 from
+	// changePassword/), which is still a success.
+	if out != nil && len(bytes.TrimSpace(raw)) > 0 {
+		if err := json.Unmarshal(raw, out); err != nil {
+			return nil, fmt.Errorf("decode response: %w", err)
+		}
+	}
+	return hdr, nil
+}
+
+// doBytes performs a request and returns the raw response body, for endpoints
+// that return files (PDF / CSV reports, prospectuses).
+func (c *Client) doBytes(ctx context.Context, method, path string, in any) ([]byte, http.Header, error) {
+	return c.send(ctx, method, path, in, true)
+}
+
+// maxBody caps how much of a response is read (reports and prospectuses can be a few MB).
+const maxBody = 64 << 20
+
+// send builds and executes one request. Any 2xx status is success; anything
+// else becomes an *APIError carrying the server's "message" when present.
+func (c *Client) send(ctx context.Context, method, path string, in any, auth bool) ([]byte, http.Header, error) {
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		body = bytes.NewReader(b)
 	}
@@ -160,15 +186,15 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any, auth 
 	}
 	base, err := url.Parse(baseURL)
 	if err != nil {
-		return nil, fmt.Errorf("invalid base URL: %w", err)
+		return nil, nil, fmt.Errorf("invalid base URL: %w", err)
 	}
 	ref, err := url.Parse(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, method, base.ResolveReference(ref).String(), body)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	req.Header.Set("Accept", "application/json, text/plain, */*")
 	req.Header.Set("Origin", origin)
@@ -179,7 +205,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any, auth 
 	}
 	if auth {
 		if c.Token == "" {
-			return nil, &APIError{StatusCode: http.StatusUnauthorized, Message: "not logged in"}
+			return nil, nil, &APIError{StatusCode: http.StatusUnauthorized, Message: "not logged in"}
 		}
 		req.Header.Set("Authorization", c.Token)
 	} else {
@@ -188,7 +214,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any, auth 
 
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer resp.Body.Close()
 
@@ -197,12 +223,11 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any, auth 
 			Message string `json:"message"`
 		}
 		_ = json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&e)
-		return nil, &APIError{StatusCode: resp.StatusCode, Message: e.Message}
+		return nil, nil, &APIError{StatusCode: resp.StatusCode, Message: e.Message}
 	}
-	if out != nil {
-		if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
-			return nil, fmt.Errorf("decode response: %w", err)
-		}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
+	if err != nil {
+		return nil, nil, fmt.Errorf("read response: %w", err)
 	}
-	return resp.Header, nil
+	return raw, resp.Header, nil
 }
