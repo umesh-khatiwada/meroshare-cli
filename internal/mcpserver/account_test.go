@@ -216,7 +216,9 @@ func TestChangePasswordGenerateWritesPendingFile(t *testing.T) {
 	if b, err := os.ReadFile(savedTo); err != nil || strings.TrimSpace(string(b)) != newPW {
 		t.Fatalf("pending file %q: %v", savedTo, err)
 	}
-	if !strings.Contains(text, savedTo) {
+	// The text is JSON, so compare against the JSON-encoded path (Windows backslashes are escaped).
+	quoted, _ := json.Marshal(savedTo)
+	if !strings.Contains(text, strings.Trim(string(quoted), `"`)) {
 		t.Fatalf("path not reported: %s", text)
 	}
 }
